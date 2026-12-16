@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>meuinterno.hul</title>
+<meta name="claude:search" content="Assistente de rotina médica hospitalar que transforma registros de sinais vitais e laudos laboratoriais colados do prontuário em resumos de uma linha, prontos para a evolução. Calcula mínimas e máximas no período das 06:00 às 05:59 e lista exames por siglas em ordem fixa. Interface clínica em azul e branco, com dois módulos lado a lado, botões Gerar resumo, Copiar e Limpar.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f7fa,#0c131c);--card:light-dark(#ffffff,#131e2b);--ink:light-dark(#0f1c2a,#e8eef4);--mute:light-dark(#4f6274,#9fb1c2);
+--line:light-dark(#d6dee6,#263546);--brand:#0b4f8a;--brand2:light-dark(#0b4f8a,#5aa6e6);--band:light-dark(#0b4f8a,#0a2a47);
+--acc:#e5484d;--ok:light-dark(#0f7b45,#4cc38a);--out:light-dark(#eef4fa,#0f1a26);--warn:light-dark(#fff4e5,#2b2113);--warnink:light-dark(#7a4a00,#f5c77e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+header{background:var(--band);color:#fff;padding:28px max(4vw,16px) 26px}
+header .in{max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 32px}
+h1{margin:0;font-size:clamp(32px,5vw,48px);line-height:1.05;font-weight:700;letter-spacing:-.02em}
+h1 span{opacity:.6;font-weight:500}
+header p{margin:6px 0 0;font-size:17px;opacity:.9}
+.priv{font-size:14px;opacity:.85;max-width:420px;display:flex;gap:8px;align-items:flex-start}
+.priv svg{flex:none;margin-top:3px}
+.notice{max-width:1240px;margin:18px auto 0;padding:0 max(4vw,16px)}
+.notice div{background:var(--warn);color:var(--warnink);border-radius:10px;padding:10px 14px;font-size:14.5px}
+main{max-width:1240px;margin:0 auto;padding:18px max(4vw,16px) 40px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:22px}
+section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px clamp(16px,2.4vw,26px) 24px;display:flex;flex-direction:column;gap:14px}
+h2{margin:0;font-size:24px;line-height:1.15;font-weight:600}
+.hint{margin:-6px 0 0;color:var(--mute);font-size:14.5px}
+textarea{width:100%;min-height:240px;resize:vertical;font:15px/1.45 "IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;tab-size:4}
+@media(min-width:700px){textarea{font-size:14px}}
+textarea:focus,select:focus{outline:3px solid color-mix(in srgb,var(--brand2) 35%,transparent);border-color:var(--brand2)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button{font:600 15px/1 "IBM Plex Sans",system-ui,sans-serif;letter-spacing:.02em;min-height:44px;padding:0 18px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--brand2)}
+button:focus-visible{outline:3px solid color-mix(in srgb,var(--brand2) 45%,transparent);outline-offset:2px}
+button.pri{background:var(--brand);border-color:var(--brand);color:#fff}
+button.pri:hover{background:#093f6e}
+button.link{border:0;background:none;color:var(--brand2);padding:0 6px;font-weight:500;letter-spacing:0;text-decoration:underline;text-underline-offset:3px}
+.sp{flex:1}
+.res{background:var(--out);border:1.5px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.res .lbl{font-size:13px;color:var(--mute);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+output{display:block;font:500 16px/1.6 "IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;word-break:normal;overflow-wrap:anywhere;min-height:3.2em;white-space:pre-wrap;user-select:all}
+output .nb{white-space:nowrap}
+output.empty{color:var(--mute);font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:400;font-size:15px;user-select:auto}
+button.copy{background:var(--acc);border-color:var(--acc);color:#fff;align-self:flex-start}
+button.copy.done{background:var(--ok);border-color:var(--ok)}
+.meta{font-size:14px;color:var(--mute);display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.meta b{color:var(--ink);font-weight:600}
+select{font:15px "IBM Plex Sans",system-ui,sans-serif;font-size:16px;min-height:44px;padding:0 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);max-width:100%}
+details{border-top:1px solid var(--line);padding-top:10px;font-size:14px}
+summary{cursor:pointer;color:var(--brand2);font-weight:500;min-height:32px;display:flex;align-items:center}
+ul.w{margin:8px 0 0;padding-left:20px;color:var(--warnink)}
+ul.w li{margin:2px 0}
+.scroll{overflow-x:auto;margin-top:8px}
+table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:500}
+tr.out td{color:var(--mute);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--mute) 50%,transparent)}
+td.st{text-decoration:none!important}
+footer{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px) 36px;color:var(--mute);font-size:13.5px}
+footer p{margin:4px 0}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="in">
+    <div>
+      <h1>meuinterno<span>.hul</span></h1>
+      <p>Assistente de rotina médica hospitalar</p>
+    </div>
+    <div class="priv"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 2.5 3v4.2c0 3.4 2.3 6.4 5.5 7.8 3.2-1.4 5.5-4.4 5.5-7.8V3L8 1Z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m5.5 8 1.8 1.8L10.8 6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span>Processado só no seu navegador. Nada é enviado nem armazenado.</span></div>
+  </div>
+</header>
+
+<div class="notice"><div><strong>Ferramenta de apoio.</strong> Confira sempre o resumo com o prontuário e o laudo original antes de usar na evolução médica.</div></div>
+
+<main>
+  <section id="mod-ssvv" aria-labelledby="t1">
+    <h2 id="t1">Resumo dos sinais vitais</h2>
+    <p class="hint">Cole os registros de sinais vitais do prontuário: tabelas, listas ou texto livre.</p>
+    <textarea id="in-ssvv" spellcheck="false" placeholder="Ex.: 22/11/2024 08:00  PA 120x80  FC 78  FR 18  Tax 36,5  SpO2 97%  HGT 110"></textarea>
+    <div class="row">
+      <button class="pri" id="go-ssvv" type="button">GERAR RESUMO</button>
+      <button id="clr-ssvv" type="button">LIMPAR</button>
+      <span class="sp"></span>
+      <button class="link" id="ex-ssvv" type="button">Carregar exemplo fictício</button>
+    </div>
+    <div class="res">
+      <div class="lbl"><span>Resultado</span><span id="per-lbl"></span></div>
+      <output id="out-ssvv" class="empty">O resumo aparece aqui. Período de apuração: 06:00 de um dia até 05:59 do dia seguinte.</output>
+      <div class="row">
+        <button class="copy" id="cp-ssvv" type="button">COPIAR</button>
+        <span class="sp"></span>
+        <label class="meta" for="per-ssvv" id="per-wrap" hidden>Período <select id="per-ssvv"></select></label>
+      </div>
+      <div class="meta" id="stat-ssvv"></div>
+    </div>
+    <details id="det-ssvv" hidden>
+      <summary>Conferir registros identificados</summary>
+      <ul class="w" id="warn-ssvv"></ul>
+      <div class="scroll"><table id="tab-ssvv"></table></div>
+    </details>
+  </section>
+
+  <section id="mod-lab" aria-labelledby="t2">
+    <h2 id="t2">Resumo dos laboratoriais</h2>
+    <p class="hint">Cole o laudo completo, com várias páginas se precisar. Cabeçalhos, unidades e referências são descartados.</p>
+    <textarea id="in-lab" spellcheck="false" placeholder="Ex.: Hemoglobina ....: 9,1 g/dL   13,0 a 17,0"></textarea>
+    <div class="row">
+      <button class="pri" id="go-lab" type="button">GERAR RESUMO</button>
+      <button id="clr-lab" type="button">LIMPAR</button>
+      <span class="sp"></span>
+      <button class="link" id="ex-lab" type="button">Carregar exemplo fictício</button>
+    </div>
+    <div class="res">
+      <div class="lbl"><span>Resultado</span><span id="cnt-lab"></span></div>
+      <output id="out-lab" class="empty">O resumo aparece aqui, com as siglas na ordem: hemograma, função renal, eletrólitos, exames abdominais e demais exames.</output>
+      <div class="row"><button class="copy" id="cp-lab" type="button">COPIAR</button></div>
+    </div>
+    <details id="det-lab" hidden>
+      <summary>Conferir exames identificados</summary>
+      <ul class="w" id="warn-lab"></ul>
+      <div class="scroll"><table id="tab-lab"></table></div>
+    </details>
+  </section>
+</main>
+
+<footer>
+  <p>Versão 1.0 de teste, para uso com dados fictícios. Não substitui a conferência do profissional.</p>
+  <p>Para uso hospitalar com dados reais: implantar autenticação, controle de acesso e adequação à LGPD.</p>
+</footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="parsers.js"></script>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const p2 = n => String(n).padStart(2, '0');
+  const fmtTs = d => p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+
+  // exemplo fictício com datas relativas a hoje (período encerrado mais recente)
+  const EX_SSVV = (() => {
+    const now = new Date();
+    const d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getHours() >= 6 ? 1 : 2));
+    const d1 = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + 1);
+    const D = d => p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + d.getFullYear();
+    return [
+      'Data/Hora\tPA\tFC\tFR\tTAX\tSpO2\tHGT',
+      D(d0) + ' 05:40\t160x100\t110\t24\t36,0\t93\t',
+      D(d0) + ' 06:00\t90x50\t57\t16\t35,3\t94\t91',
+      D(d0) + ' 10:00\t118x72\t74\t18\t36,4\t96\t',
+      D(d0) + ' 14:00\t148x93\t89\t22\t38,2\t98\t133',
+      D(d0) + ' 22:00\t126x80\t80\t20\t37,1\t95\t118',
+      D(d1) + ' 05:59\t110x70\t66\t18\t36,5\t97\t102',
+      D(d1) + ' 06:10\t180x110\t125\t28\t39,0\t88\t250'
+    ].join('\n');
+  })();
+
+  const EX_LAB = `LABORATÓRIO EXEMPLO (DADOS FICTÍCIOS)
+Paciente: PACIENTE FICTÍCIO       Prontuário: 0000000
+Data da coleta: 22/11/2024 06:10
+
+HEMOGRAMA COMPLETO
+Hemácias.............: 2,89 milhões/mm³     4,50 a 5,90
+Hemoglobina..........: 9,1 g/dL             13,0 a 17,0
+Hematócrito..........: 28,5 %               40,0 a 50,0
+VCM..................: 98,6 fL              80,0 a 100,0
+HCM..................: 31,5 pg              27,0 a 32,0
+CHCM.................: 31,9 g/dL            32,0 a 36,0
+RDW..................: 14,2 %               11,5 a 14,5
+Leucócitos...........: 4110 /mm³            3.500 a 10.000
+  Segmentados........: 57 %    2.343 /mm³   45 a 70 %
+Eosinófilos..........: 9 %     370 /mm³     1 a 5 %
+Basófilos............: 0 %     0 /mm³       0 a 1 %
+Monócitos............: 13 %    534 /mm³     2 a 10 %
+Linfócitos...........: 21 %    863 /mm³     20 a 40 %
+Plaquetas............: 148000 /mm³          150.000 a 450.000
+                                            Página 1 de 2
+UREIA
+Método: Enzimático UV
+Resultado: 149 mg/dL
+Valores de referência: 15 a 40 mg/dL
+
+CREATININA
+Resultado: 5,47 mg/dL
+Resultado anterior: 4,98 mg/dL em 20/11/2024
+
+MAGNÉSIO ......................... 1,90 mg/dL   (1,6 a 2,6)
+SÓDIO ............................ 138 mEq/L    (136 a 145)
+PROTEÍNA C REATIVA
+Resultado: 5,85 mg/dL
+Valor de referência: inferior a 0,5 mg/dL
+                                            Página 2 de 2`;
+
+  const toast = msg => { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 1800); };
+
+  // cada item fica inteiro na mesma linha (o texto copiado não muda)
+  const setOut = (el, text, emptyMsg) => {
+    if (text) el.innerHTML = text.split(' | ').map(t => `<span class="nb">${esc(t)}</span>`).join(' | ');
+    else el.textContent = emptyMsg;
+    el.classList.toggle('empty', !text);
+  };
+
+  async function copy(el, btn) {
+    if (el.classList.contains('empty')) { toast('Nada para copiar ainda.'); return; }
+    const txt = el.textContent;
+    let ok = false;
+    try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) {
+      const r = document.createRange(); r.selectNodeContents(el);
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      try { ok = document.execCommand('copy'); } catch (e2) {}
+    }
+    if (ok) { btn.textContent = 'COPIADO'; btn.classList.add('done'); setTimeout(() => { btn.textContent = 'COPIAR'; btn.classList.remove('done'); }, 1600); }
+    else toast('Texto selecionado: use Ctrl+C ou o menu Copiar.');
+  }
+
+  // ---------------- sinais vitais
+  const P = ['PAS','PAD','FC','FR','TAX','SPO2','HGT'];
+  let lastPeriod = null;
+  function runSSVV(keepPeriod) {
+    const txt = $('in-ssvv').value;
+    if (!txt.trim()) { clearSSVV(); toast('Cole os registros de sinais vitais.'); return; }
+    const r = MI.parseVitals(txt, { ref: new Date(), period: keepPeriod ? $('per-ssvv').value : null });
+    setOut($('out-ssvv'), r.text, r.records.length ? 'Nenhum registro dentro do período selecionado.' : 'Nenhum sinal vital reconhecido no texto colado.');
+    const sel = $('per-ssvv');
+    sel.innerHTML = r.periods.map(p => `<option value="${esc(p.key)}"${p.key === r.period ? ' selected' : ''}>${esc(p.label)} (${p.count})</option>`).join('');
+    $('per-wrap').hidden = r.periods.length < 2;
+    $('per-lbl').textContent = r.periodLabel ? 'Período ' + r.periodLabel : '';
+    $('stat-ssvv').innerHTML = r.records.length
+      ? `<span><b>${r.included}</b> registro(s) no período</span><span><b>${r.excluded}</b> fora do período</span>` + (r.warnings.length ? `<span><b>${r.warnings.length}</b> aviso(s)</span>` : '')
+      : '';
+    $('warn-ssvv').innerHTML = r.warnings.map(w => `<li>${esc(w)}</li>`).join('');
+    const rows = r.records.map(x => {
+      const inside = x.ts && x.period === r.period;
+      const st = !x.ts ? 'sem data' : inside ? 'incluído' : 'fora';
+      return `<tr class="${inside ? '' : 'out'}"><td>${x.ts ? esc(fmtTs(x.ts)) : esc(x.time || x.dateOnly || '—')}</td>${P.map(p => `<td>${esc(x.v[p].map(v => v.s).join(', '))}</td>`).join('')}<td class="st">${st}</td></tr>`;
+    }).join('');
+    $('tab-ssvv').innerHTML = `<thead><tr><th>Data/hora</th>${P.map(p => `<th>${p}</th>`).join('')}<th>Situação</th></tr></thead><tbody>${rows}</tbody>`;
+    $('det-ssvv').hidden = !r.records.length && !r.warnings.length;
+  }
+  function clearSSVV() {
+    $('in-ssvv').value = '';
+    setOut($('out-ssvv'), '', 'O resumo aparece aqui. Período de apuração: 06:00 de um dia até 05:59 do dia seguinte.');
+    ['per-lbl','stat-ssvv'].forEach(i => $(i).textContent = '');
+    $('per-wrap').hidden = true; $('det-ssvv').hidden = true; $('det-ssvv').open = false;
+  }
+
+  // ---------------- laboratoriais
+  function runLab() {
+    const txt = $('in-lab').value;
+    if (!txt.trim()) { clearLab(); toast('Cole o laudo laboratorial.'); return; }
+    const r = MI.parseLabs(txt);
+    setOut($('out-lab'), r.text, 'Nenhum exame com resultado reconhecido no texto colado.');
+    $('cnt-lab').textContent = r.items.length ? r.items.length + ' exame(s)' : '';
+    const w = r.duplicates.map(d => 'Mais de um resultado para ' + d)
+      .concat(r.unknown.map(u => 'Linha não reconhecida, confira no laudo: ' + u));
+    $('warn-lab').innerHTML = w.map(x => `<li>${esc(x)}</li>`).join('');
+    $('tab-lab').innerHTML = `<thead><tr><th>Sigla</th><th>Resultado</th><th>Linha do texto</th></tr></thead><tbody>${r.items.map(i => `<tr><td>${esc(i.s)}</td><td>${esc(i.v)}</td><td>${i.line}</td></tr>`).join('')}</tbody>`;
+    $('det-lab').hidden = !r.items.length && !w.length;
+  }
+  function clearLab() {
+    $('in-lab').value = '';
+    setOut($('out-lab'), '', 'O resumo aparece aqui, com as siglas na ordem: hemograma, função renal, eletrólitos, exames abdominais e demais exames.');
+    $('cnt-lab').textContent = '';
+    $('det-lab').hidden = true; $('det-lab').open = false;
+  }
+
+  $('go-ssvv').addEventListener('click', () => runSSVV(false));
+  $('per-ssvv').addEventListener('change', () => runSSVV(true));
+  $('clr-ssvv').addEventListener('click', () => { clearSSVV(); $('in-ssvv').focus(); });
+  $('cp-ssvv').addEventListener('click', e => copy($('out-ssvv'), e.currentTarget));
+  $('ex-ssvv').addEventListener('click', () => { $('in-ssvv').value = EX_SSVV; runSSVV(false); });
+
+  $('go-lab').addEventListener('click', runLab);
+  $('clr-lab').addEventListener('click', () => { clearLab(); $('in-lab').focus(); });
+  $('cp-lab').addEventListener('click', e => copy($('out-lab'), e.currentTarget));
+  $('ex-lab').addEventListener('click', () => { $('in-lab').value = EX_LAB; runLab(); });
+
+  // Ctrl/Cmd+Enter gera o resumo do campo em foco
+  $('in-ssvv').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); runSSVV(false); } });
+  $('in-lab').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); runLab(); } });
+}
+</script>
+</body>
+</html>
