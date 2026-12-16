@@ -1,5 +1,5 @@
 /*
- * meuinterno.hul — parsers de sinais vitais e laboratoriais.
+ * meuinterno — parsers de sinais vitais e laboratoriais.
  * Processamento 100% local (navegador ou Node). Nenhum dado é enviado ou armazenado.
  */
 (function (root) {

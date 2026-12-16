@@ -1,4 +1,4 @@
-# meuinterno.hul — versão 1.0 (teste)
+# meuinterno — versão 1.0 (teste)
 
 Aplicação web estática: abra `index.html` no navegador (precisa de `parsers.js` na mesma pasta).
 Todo o processamento ocorre no navegador; nada é enviado nem armazenado.
