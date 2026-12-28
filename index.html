@@ -11,7 +11,7 @@
 :root{color-scheme:light dark;
 --bg:light-dark(#f4f7fa,#0c131c);--card:light-dark(#ffffff,#131e2b);--ink:light-dark(#0f1c2a,#e8eef4);--mute:light-dark(#4f6274,#9fb1c2);
 --line:light-dark(#d6dee6,#263546);--brand:#0b4f8a;--brand2:light-dark(#0b4f8a,#5aa6e6);--band:light-dark(#0b4f8a,#0a2a47);
---acc:#e5484d;--ok:light-dark(#0f7b45,#4cc38a);--out:light-dark(#eef4fa,#0f1a26);--warn:light-dark(#fff4e5,#2b2113);--warnink:light-dark(#7a4a00,#f5c77e)}
+--acc:#e5484d;--alert:light-dark(#c81e24,#ff7b7f);--ok:light-dark(#0f7b45,#4cc38a);--out:light-dark(#eef4fa,#0f1a26);--warn:light-dark(#fff4e5,#2b2113);--warnink:light-dark(#7a4a00,#f5c77e)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
@@ -43,6 +43,12 @@ button.link{border:0;background:none;color:var(--brand2);padding:0 6px;font-weig
 .res .lbl{font-size:13px;color:var(--mute);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 output{display:block;font:500 16px/1.6 "IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;word-break:normal;overflow-wrap:anywhere;min-height:3.2em;white-space:pre-wrap;user-select:all}
 output .nb{white-space:nowrap}
+.alt{color:var(--alert);font-weight:600}
+output .alt::after{content:" " attr(data-u)} /* a unidade aparece na tela, mas não vai na cópia */
+output .alt[data-u=""]::after{content:""}
+output .alt::before{content:"";display:inline-block;width:.6em;height:.6em;margin-right:.3em;border-radius:50%;background:var(--alert);box-shadow:0 0 6px var(--alert)}
+output .alt{animation:pisca 1.2s ease-in-out infinite}
+@keyframes pisca{50%{opacity:.3}}
 output.empty{color:var(--mute);font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:400;font-size:15px;user-select:auto}
 button.copy{background:var(--acc);border-color:var(--acc);color:#fff;align-self:flex-start}
 button.copy.done{background:var(--ok);border-color:var(--ok)}
@@ -63,7 +69,7 @@ footer{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px) 36px;color:var(--m
 footer p{margin:4px 0}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.on{opacity:1}
-@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}output .alt{animation:none}}
 </style>
 </head>
 <body>
@@ -82,7 +88,7 @@ footer p{margin:4px 0}
 <main>
   <section id="mod-ssvv" aria-labelledby="t1">
     <h2 id="t1">Resumo dos sinais vitais</h2>
-    <p class="hint">Cole os registros de sinais vitais do prontuário: tabelas, listas ou texto livre.</p>
+    <p class="hint">Cole os registros de sinais vitais do prontuário: tabelas, listas ou só os números. Sem rótulo, 120x80 é PA, decimal é temperatura, inteiro de 5 a 30 é FR e de 40 a 130 é FC.</p>
     <textarea id="in-ssvv" spellcheck="false" placeholder="Ex.: 22/11/2024 08:00  PA 120x80  FC 78  FR 18  Tax 36,5  SpO2 97%  HGT 110"></textarea>
     <div class="row">
       <button class="pri" id="go-ssvv" type="button">GERAR RESUMO</button>
@@ -109,7 +115,7 @@ footer p{margin:4px 0}
 
   <section id="mod-lab" aria-labelledby="t2">
     <h2 id="t2">Resumo dos laboratoriais</h2>
-    <p class="hint">Cole o laudo completo, com várias páginas se precisar. Cabeçalhos, unidades e referências são descartados.</p>
+    <p class="hint">Cole o laudo completo, com várias páginas se precisar. O que estiver fora da referência do próprio laudo pisca em vermelho, com a unidade. A cópia sai sem unidades.</p>
     <textarea id="in-lab" spellcheck="false" placeholder="Ex.: Hemoglobina ....: 9,1 g/dL   13,0 a 17,0"></textarea>
     <div class="row">
       <button class="pri" id="go-lab" type="button">GERAR RESUMO</button>
@@ -131,12 +137,12 @@ footer p{margin:4px 0}
 </main>
 
 <footer>
-  <p>Versão 1.0 de teste, para uso com dados fictícios. Não substitui a conferência do profissional.</p>
+  <p>Versão 1.1 de teste, para uso com dados fictícios. Não substitui a conferência do profissional.</p>
   <p>Para uso hospitalar com dados reais: implantar autenticação, controle de acesso e adequação à LGPD.</p>
 </footer>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="parsers.js"></script>
+<script src="parsers.js?v=1.1"></script>
 <script>
 {
   const $ = id => document.getElementById(id);
@@ -239,7 +245,7 @@ Valor de referência: inferior a 0,5 mg/dL
     const rows = r.records.map(x => {
       const inside = x.ts && x.period === r.period;
       const st = !x.ts ? 'sem data' : inside ? 'incluído' : 'fora';
-      return `<tr class="${inside ? '' : 'out'}"><td>${x.ts ? esc(fmtTs(x.ts)) : esc(x.time || x.dateOnly || '—')}</td>${P.map(p => `<td>${esc(x.v[p].map(v => v.s).join(', '))}</td>`).join('')}<td class="st">${st}</td></tr>`;
+      return `<tr class="${inside ? '' : 'out'}"><td>${x.ts ? esc(fmtTs(x.ts)) : esc(x.time || x.dateOnly || '—')}</td>${P.map(p => `<td>${esc(x.v[p].map(v => v.s + (v.d ? '*' : '')).join(', '))}</td>`).join('')}<td class="st">${st}</td></tr>`;
     }).join('');
     $('tab-ssvv').innerHTML = `<thead><tr><th>Data/hora</th>${P.map(p => `<th>${p}</th>`).join('')}<th>Situação</th></tr></thead><tbody>${rows}</tbody>`;
     $('det-ssvv').hidden = !r.records.length && !r.warnings.length;
@@ -257,11 +263,18 @@ Valor de referência: inferior a 0,5 mg/dL
     if (!txt.trim()) { clearLab(); toast('Cole o laudo laboratorial.'); return; }
     const r = MI.parseLabs(txt);
     setOut($('out-lab'), r.text, 'Nenhum exame com resultado reconhecido no texto colado.');
-    $('cnt-lab').textContent = r.items.length ? r.items.length + ' exame(s)' : '';
-    const w = r.duplicates.map(d => 'Mais de um resultado para ' + d)
+    const alt = i => i.st === 'alto' || i.st === 'baixo';
+    if (r.text) $('out-lab').innerHTML = r.items.map(i => `<span class="nb">${esc(i.s)} ${alt(i) ? `<span class="alt" data-u="${esc(i.u)}" title="${esc(i.st)}, referência ${esc(i.ref)}">${esc(i.v)}</span>` : esc(i.v)}</span>`).join(' | ');
+    const nAlt = r.items.filter(alt).length, semRef = r.items.filter(i => !i.st);
+    $('cnt-lab').textContent = r.items.length ? r.items.length + ' exame(s), ' + nAlt + ' fora da referência' + (semRef.length ? ', ' + semRef.length + ' sem referência no laudo' : '') : '';
+    const w = r.missing.map(s => s + ': citado no laudo, mas sem resultado identificado. Confira.')
+      .concat(r.rejected.map(x => 'Valor impossível, não usado: ' + x))
+      .concat(semRef.length ? ['Sem referência identificada no laudo (não avaliados): ' + semRef.map(i => i.s).join(', ')] : [])
+      .concat(r.items.filter(i => i.st === 'depende').map(i => i.s + ' ' + i.v + ': depende da referência aplicável (' + i.ref + ')'))
+      .concat(r.duplicates.map(d => 'Mais de um resultado para ' + d))
       .concat(r.unknown.map(u => 'Linha não reconhecida, confira no laudo: ' + u));
     $('warn-lab').innerHTML = w.map(x => `<li>${esc(x)}</li>`).join('');
-    $('tab-lab').innerHTML = `<thead><tr><th>Sigla</th><th>Resultado</th><th>Linha do texto</th></tr></thead><tbody>${r.items.map(i => `<tr><td>${esc(i.s)}</td><td>${esc(i.v)}</td><td>${i.line}</td></tr>`).join('')}</tbody>`;
+    $('tab-lab').innerHTML = `<thead><tr><th>Sigla</th><th>Resultado</th><th>Unidade</th><th>Referência</th><th>Situação</th><th>Linha do texto</th></tr></thead><tbody>${r.items.map(i => `<tr><td>${esc(i.s)}</td><td class="${alt(i) ? 'alt' : ''}">${esc(i.v)}</td><td class="${alt(i) ? 'alt' : ''}">${esc(i.u)}</td><td>${esc(i.ref)}</td><td>${esc({ alto: 'alto', baixo: 'baixo', normal: 'normal', depende: 'confira' }[i.st] || 'sem referência')}</td><td>${i.line}</td></tr>`).join('')}</tbody>`;
     $('det-lab').hidden = !r.items.length && !w.length;
   }
   function clearLab() {

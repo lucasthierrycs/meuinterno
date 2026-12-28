@@ -293,5 +293,51 @@ Segmentados  5.600 /mm³  70 %
 Linfócitos   1.600 /mm³  20 %
 `).text, 'LEU 8.000 | SEG 70 | LINF 20');
 
+// ---- Na e K: o limite da referência nunca pode virar resultado
+const K = t => MI.parseLabs(t).text;
+eq('K: faixa antes do resultado', K('Potássio   3,5 a 5,0 mEq/L   3,1'), 'K 3,1');
+eq('K: faixa com traço', K('Potássio   3,5 - 5,0   3,1 mEq/L'), 'K 3,1');
+eq('K: faixa quebrada em duas linhas', K('POTÁSSIO\nde 3,5 a\n5,0 mEq/L\nResultado 3,1'), 'K 3,1');
+eq('K: "Valores normais" não é resultado', K('POTÁSSIO\nValores normais: 3,5 a 5,0\nResultado: 3,1'), 'K 3,1');
+eq('K: resultado depois de traço', K('Potássio 3,1 mEq/L - 3,5 a 5,0'), 'K 3,1');
+eq('K: sinalização A de alto', K('Potássio 5,8 A 3,5 a 5,0'), 'K 5,8');
+eq('K: resultado e "até"', K('Potássio 3,1 mEq/L até 5,0'), 'K 3,1');
+eq('coluna de referência antes do resultado', K('Exame\tValor de Referência\tResultado\nPotássio\t3,5 - 5,0\t3,1\nSódio\t136 - 145\t128'), 'NA 128 | K 3,1');
+eq('siglas com um espaço', K('Na 128 K 3,1 Mg 1,9 Cr 1,2'), 'CR 1,2 | NA 128 | K 3,1 | MG 1,9');
+eq('nomes numa linha, valores na outra', K('Sódio\tPotássio\tMagnésio\n128\t3,1\t1,9'), 'NA 128 | K 3,1 | MG 1,9');
+eq('"Dosagem de"', K('DOSAGEM DE POTÁSSIO\nResultado: 3,1 mEq/L\nDOSAGEM DE SÓDIO: 128'), 'NA 128 | K 3,1');
+eq('sódio urinário não entra', K('SÓDIO URINÁRIO\nResultado: 40\nSÓDIO, URINA: 41\nSÓDIO\nResultado: 128'), 'NA 128');
+eq('colunas por data: usa a mais recente', K('Exame\t20/11\t21/11\t22/11\nPotássio\t5,0\t4,1\t3,1'), 'K 3,1');
+const semK = MI.parseLabs('Potássio   3,5 a 5,0');
+eq('só a referência: nada inventado, com aviso', semK.text + '|' + semK.missing.join(), '|K');
+eq('número impossível é recusado', MI.parseLabs('Potássio: 128').rejected.length + MI.parseLabs('Potássio: 128').text, '1');
+eq('resultado de outro exame não vira K', K('POTÁSSIO\nEM ANDAMENTO\nOSMOLARIDADE\nResultado: 5,0'), '');
+
+// ---- fora da referência
+const st = t => MI.parseLabs(t).items.map(i => [i.s, i.v, i.u, i.st].join(' ').trim()).join(' | ');
+eq('alto, baixo e normal', st('Potássio 5,8 mEq/L 3,5 a 5,1\nSódio 131 mEq/L 136 a 145\nMagnésio 2,1 mg/dL 1,6 a 2,6'), 'NA 131 mEq/L baixo | K 5,8 mEq/L alto | MG 2,1 mg/dL normal');
+eq('referência em linha própria', st('PROTEÍNA C REATIVA\nResultado: 5,85 mg/dL\nValor de referência: inferior a 0,5 mg/dL'), 'PCR 5,85 mg/dL alto');
+eq('"até" com e sem alteração', st('TGO 45 U/L até 40\nTGP 30 U/L até 41'), 'TGO 45 U/L alto | TGP 30 U/L normal');
+eq('milhar no laudo', st('Leucócitos 12.300 /mm³ 3.500 a 10.000\nPlaquetas 148000 /mm³ 150.000 a 450.000'), 'LEU 12.300 /mm³ alto | PLAQ 148000 /mm³ baixo');
+eq('sexo: fora só de uma das faixas', st('HEMOGLOBINA\nResultado: 12,5 g/dL\nHomens: 13,0 a 17,0\nMulheres: 12,0 a 16,0'), 'HB 12,5 g/dL depende');
+eq('faixa infantil é ignorada', st('SÓDIO\nResultado: 138 mEq/L\n1 a 12 anos: 140 a 150\nAdultos: 136-145 mEq/L'), 'NA 138 mEq/L normal');
+eq('sem referência não é avaliado', st('Sódio: 120 mEq/L'), 'NA 120 mEq/L');
+
+// ---- sinais vitais sem rótulo
+const V = t => MI.parseVitals(t, { ref: REF });
+const d = '22/11/2024 08:00 ', cheio = 'SSVV: PAS 120 | PAD 80 | FC 78 | FR 18 | TAX 36,5 | SPO2 97';
+eq('sem rótulo, ordem habitual', V(d + '120x80 78 18 36,5 97').text, cheio);
+eq('sem rótulo, temperatura no meio', V(d + '120/80\t36,5\t78\t18\t97\tTéc. Fulana').text, cheio);
+eq('sem rótulo, com glicemia', V(d + '120x80 78 18 36,5 97 240').text, cheio + ' | HGT 240');
+eq('PAS e PAD em colunas separadas', V(d + '120 80 78 18 36,5 97').text, cheio);
+eq('um valor por linha', V('22/11/2024 08:00\n120x80\n78\n18\n36,5\n97').text, cheio);
+eq('tabela transposta sem rótulo', V('22/11/2024 06:00\t22/11/2024 14:00\n120x80\t130x85\n80\t88\n18\t20\n36,5\t37,0\n96\t95').text, 'SSVV: PAS 120-130 | PAD 80-85 | FC 80-88 | FR 18-20 | TAX 36,5-37,0 | SPO2 95-96');
+eq('rótulo prevalece sobre a dedução', V(d + '120x80 SpO2 97 78 18 36,5').text, cheio);
+eq('O2, dor e PAM não entram', V(d + '120x80 (93) 78 18 36,5 97% O2 2 L/min Dor 3/10').text, cheio);
+eq('leito, idade e página não entram', V('Leito 12\nIdade 74 anos\n' + d + '120x80 78 18 36,5 97\nPágina 1 de 2').text, cheio);
+const duv = V(d + '120x80 18 36,5 97');
+eq('97 sem FC: não adivinha, avisa', duv.text + ' ' + duv.warnings.some(w => /segurança 97/.test(w)), 'SSVV: PAS 120 | PAD 80 | FR 18 | TAX 36,5 true');
+eq('FC acima de 130 sem rótulo: não troca pela SpO2', V(d + '120x80 145 22 37,0 97').text, 'SSVV: PAS 120 | PAD 80 | FR 22 | TAX 37,0');
+
 console.log('\n' + ok + ' ok, ' + fail + ' falha(s)');
 process.exit(fail ? 1 : 0);
