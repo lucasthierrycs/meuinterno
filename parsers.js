@@ -734,17 +734,28 @@
 
   function cleanSeg(seg) {
     // remove grupos entre parênteses/colchetes (unidades, "x10³/µL", métodos)
-    return seg.replace(/\([^)]{0,40}\)|\[[^\]]{0,40}\]/g, function (m) { return ' '.repeat(m.length); })
-      .replace(/x?\s?10\s?(?:\^|e)?\s?[³369]\s?\/\s?[µu]?[lL]|10[³⁶⁹]/g, function (m) { return ' '.repeat(m.length); });
+    return seg.replace(/\([^)]{0,160}\)|\[[^\]]{0,160}\]/g, function (m) { return ' '.repeat(m.length); })
+      .replace(/(?<![\d.,])(?:x?\s?10\s?(?:\^|e|\*)?\s?[³369]\s?\/\s?[µμu]?[lL]|x?\s?10\s?[\^e*]\s?[369](?!\d)|x?\s?10[³⁶⁹])|\/\s?1[.,]73/g, function (m) { return ' '.repeat(m.length); });
   }
   // Faixas de referência nunca são resultado. São apagadas antes de procurar o valor.
   var RN = '[-+]?\\d+(?:[.,]\\d+)*';
-  var RU = '(?:\\s*(?:m?eq\\/l|mmol\\/l|mg\\/dl|g\\/dl|u\\/l|ui\\/l|%))?';
+  var RU = '(?:\\s*(?:(?:milhoes|mil)?\\s*\\/\\s?(?:mm\\s?[³3]|[µμu]l|ml)|milhoes|mil|(?:[mµμunpfk]|mc)?(?:mol|eq|ui|iu|g|u|l)\\s?\\/\\s?[dmµμun]?l|ml\\/min(?:\\/1[.,]73\\s?m[²2])?|mm\\s?hg|mm\\/h|mm[³3]|fl|pg|%|segundos|seg\\.?|s)(?![a-z\\d]))?';
+  // Outras formas de escrever a faixa, reescritas (mesmo comprimento) como "X a Y" ou "X - Y".
+  var RE_E = new RegExp('(?<![\\d.,])(' + RN + RU + '\\s+)e(?=\\s+' + RN + ')', 'gi');
+  var RE_TIL = new RegExp('(' + RN + RU + '\\s*)(?:~|--)(?=\\s*\\d)', 'gi');
+  var RE_BARRA = new RegExp('(?<![\\d.,\\/])(' + RN + RU + ')( ?)\\/( ?)(?=(' + RN + ')(?![\\d\\/]))', 'gi');
+  function normFaixas(t, sig) {
+    t = t.replace(/<=/g, ' ≤').replace(/>=/g, ' ≥').replace(/\bentre(?=\s+\d)/gi, blank).replace(RE_E, '$1a')
+      .replace(RE_TIL, function (m, a) { return a + (m.length - a.length === 2 ? '- ' : '-'); });
+    // "3,5 / 5,0" é faixa; "14,2 / 12,0" no TAP é paciente/controle
+    if (sig !== 'TAP' && sig !== 'TTPA') t = t.replace(RE_BARRA, function (m, a, e1, e2) { return e1 === e2 ? a + e1 + '-' + e2 : m; });
+    return t;
+  }
   var RE_FAIXA_A = new RegExp('(\\bde\\s+)?(?<![\\d.,])(' + RN + ')(' + RU + '\\s*)(a|à|ate)\\s*(' + RN + ')(?!\\d)', 'gi');
   // Percorre as faixas "X a Y" / "X até Y"; só vale quando X < Y.
   // "5,8 A  3,5 a 5,0": o "A" é sinalização de alto, a faixa é 3,5 a 5,0.
   // "45 U/L  até 40": 45 é o resultado e "até 40" a referência.
-  function semFaixasA(t, sig, cb) {
+  function semFaixasA(t, sig, cb, ap) {
     RE_FAIXA_A.lastIndex = 0;
     var m;
     while ((m = RE_FAIXA_A.exec(t))) {
@@ -752,24 +763,31 @@
       var valorEAte = m[4].toLowerCase() === 'ate' && !m[1] && !/^ ?$/.test(m[3]);
       if (!(lo < hi) || valorEAte) { RE_FAIXA_A.lastIndex = m.index + (m[1] || '').length + m[2].length; continue; }
       if (cb) cb(lo, hi);
-      t = t.slice(0, m.index) + blank(m[0]) + t.slice(m.index + m[0].length);
+      t = t.slice(0, m.index) + (ap || blank)(m[0]) + t.slice(m.index + m[0].length);
     }
     return t;
   }
   var RE_FAIXA_3 = new RegExp('((?<![\\d.,])' + RN + RU + '\\s+-\\s+)(' + RN + RU + '(?:\\s+-\\s+|-)' + RN + ')', 'gi');
-  var RE_FAIXA_T = new RegExp('(?<![\\d.,\\/])(' + RN + ')' + RU + '(?:\\s+-\\s+|-)(' + RN + ')(?![\\d\\/]|-\\d)', 'gi');
-  var RE_FAIXA_1 = new RegExp('(?:\\bate|inferior a|superior a|maior que|menor que)\\s*' + RN + '(?![\\d.,]|\\s*(?:anos|meses|dias))', 'gi');
+  var RE_FAIXA_T = new RegExp('(?<![\\d.,\\/])(' + RN + ')' + RU + '(?:\\s+-\\s+|-\\s*)(' + RN + ')(?![\\d\\/]|-\\d)', 'gi');
+  var RE_FAIXA_1 = new RegExp('\\b(?:ate|(?:inferior|superior|maior|menor|abaixo|acima)(?:es)?(?:\\s+ou\\s+igua(?:l|is))?(?:\\s+(?:a|que|do\\s+que|de))?|(?:min|max)(?:im[oa])?\\.?|referencia|ref\\.?|v\\.?r\\.?)\\s*:?\\s*' + RN + '(?![\\d.,]|\\s*(?:anos|meses|dias))', 'gi');
+  var RE_IDADE = /(?:\d+\s*(?:a|-|ate)\s*)?\b\d+\s*(?:anos?|mes(?:es)?|dias?|semanas?)\b/gi;
+  // rótulo de referência cuja faixa já foi apagada: "VR: 3,5 a 5,0   3,1" → 3,1 é o resultado
+  var RE_ROTULO_REF = /(?<![a-z])(?:valor(?:es)?\s+(?:de\s+)?(?:referencia|ref\.?|normal|normais)|intervalo\s+de\s+referencia|referencia|ref\.?|v\.?\s?r\.?|faixa|homens?|mulher(?:es)?|masculino|feminino|adultos?|[hmf](?=\s*:))\s*[:.\-]*\s*\u0001+/gi;
   var RE_FAIXA_FIM = new RegExp('(?<![\\d.,])' + RN + RU + '\\s*(?:a|ate)\\s*$', 'i');
   function blank(m) { return ' '.repeat(m.length); }
   function maskRanges(seg, sig) {
-    return semFaixasA(seg, sig)
-      .replace(RE_FAIXA_3, function (m, a, b) { return a + blank(b); })
+    // \u0001 marca o que foi apagado, para reconhecer o rótulo logo antes
+    var ap = function (m) { return '\u0001'.repeat(m.length); };
+    return semFaixasA(normFaixas(seg, sig).replace(RE_IDADE, blank), sig, null, ap)
+      .replace(RE_FAIXA_3, function (m, a, b) { return a + ap(b); })
       .replace(RE_FAIXA_T, function (m, a, b) {
         if (!(labNum(a, sig) < labNum(b, sig))) return m;
-        if (DIFF[sig] && labNum(b, sig) > 100) return m; // "57 - 2.343": percentual e absoluto
-        return blank(m);
+        if (DIFF[sig] && labNum(b, sig) > 100 && labNum(a, sig) <= 100) return m; // "57 - 2.343": percentual e absoluto
+        return ap(m);
       })
-      .replace(RE_FAIXA_1, blank);
+      .replace(RE_FAIXA_1, ap)
+      .replace(RE_ROTULO_REF, blank)
+      .replace(/\u0001/g, ' ');
   }
   // Limites fora dos quais o número certamente não é aquele exame.
   var LAB_LIM = { NA: [80, 220], K: [0.8, 15] };
@@ -779,14 +797,18 @@
     return n < l[0] || n > l[1];
   }
 
-  function pickValue(seg, sig) {
+  // Exames em que "< X" sozinho é referência, não resultado (salvo após a palavra "Resultado").
+  var SEM_MENOR_QUE = { ERIT: 1, HB: 1, HT: 1, VCM: 1, HCM: 1, CHCM: 1, RDW: 1, LEU: 1, PLAQ: 1, UR: 1, CR: 1, NA: 1, K: 1, MG: 1, CA: 1, P: 1, CL: 1, 'CA I': 1, GLI: 1, ALB: 1, PT: 1, PH: 1 };
+  var duvida = ''; // motivo para conferir o último valor lido
+  function pickValue(seg, sig, naColuna) {
+    duvida = '';
     if (LAB_LIM[sig] && /urin/.test(seg)) return null;
     // "VR 3,5 a 5,0  Resultado: 3,1" → o que vale é o que vem depois de "Resultado"
     var res = /.*\bresultado(?:\s+atual)?(?!\s*(?:s\b|anterior))\s*[:.\-]*(.*\d.*)$/i.exec(seg);
-    if (res) { var rv = pickRaw(res[1], sig); if (rv) return rv; }
-    return pickRaw(seg, sig);
+    if (res) { var rv = pickRaw(res[1], sig, true); if (rv) return rv; }
+    return pickRaw(seg, sig, naColuna);
   }
-  function pickRaw(seg, sig) {
+  function pickRaw(seg, sig, rotulado) {
     var s = maskRanges(cleanSeg(seg), sig);
     var vals = [];
     RE_VAL.lastIndex = 0;
@@ -796,6 +818,7 @@
       var nxt = s.slice(b, b + 3);
       var prv = s.slice(Math.max(0, a - 1), a);
       if (/^[\/:]\d/.test(nxt) || /[\/:]/.test(prv)) continue; // data / hora
+      if (/[a-zµ]/i.test(prv)) continue; // "/mm3", "m2": o número é da unidade
       if (/^\s*[º°]/.test(nxt)) continue;
       var raw = m[0];
       if (raw[0] === '-' && sig !== 'BE') { raw = raw.slice(1); a++; }
@@ -804,11 +827,26 @@
     }
     if (!vals.length) return null;
     var first = vals[0];
-    if (DIFF[sig]) { var p = vals.find(function (x) { return x.pct; }); if (p) first = p; }
+    // "<5,0  3,1": havendo um número simples, o "<" é o limite da referência
+    var simples = vals.filter(function (x) { return !/^[<>≤≥]/.test(x.v); });
+    if (simples.length && simples.length < vals.length) {
+      if (first !== simples[0]) duvida = first.v + ' tratado como referência';
+      vals = simples; first = vals[0];
+    } else if (!simples.length && !rotulado && !lerRefs(normFaixas(seg, sig).replace(first.v, blank), sig).length) {
+      if (SEM_MENOR_QUE[sig]) return null;
+      duvida = 'pode ser o limite da referência';
+    }
+    if (DIFF[sig] && !first.pct) {
+      // absoluto antes do percentual; com 3 ou mais números os últimos são a referência
+      var abs = labNum(first.v, sig) > 100 || /^\s*(?:x?\s?10|mil|\/)/.test(seg.slice(first.b));
+      var p = (abs || vals.length === 2) && vals.find(function (x) { return x.pct; });
+      if (p) first = p;
+      else if (!abs && vals[1] && labNum(vals[1].v, sig) > 0 && labNum(vals[1].v, sig) <= 100) duvida = 'mais de um número na linha, sem indicar qual é o resultado';
+    } else if (!DIFF[sig] && simples.length >= 2) duvida = 'mais de um número na linha, sem indicar qual é o resultado';
     var before = s.slice(0, first.a);
     if (RE_REFWORD.test(before)) return null;
     // excesso de texto antes do valor (provavelmente frase, não resultado)
-    var words = before.replace(/resultado|valor(?:es)?|:|=|\.|\s|-|\|/gi, ' ').trim();
+    var words = before.replace(/resultado|valor(?:es)?|:|=|\.|\s|-|\||[a-zµμ]{1,4}\/[a-zµμ]{1,3}[³3]?/gi, ' ').replace(/\s+/g, ' ').trim();
     if (words.length > 28) return null;
     return first.v;
   }
@@ -831,9 +869,9 @@
     if (idade && (idade[3] !== 'anos' || +idade[2] < 18)) return out;
     var t = txt.replace(/(?:\d+\s*(?:a|-|ate)\s*)?\d+\s*(?:anos|meses|dias)/g, blank);
     var add = function (lo, hi) { if (!(DIFF[sig] && hi > 100)) out.push({ lo: lo, hi: hi }); };
-    t = semFaixasA(t, sig, add);
+    t = semFaixasA(normFaixas(t, sig), sig, add);
     t = t.replace(RE_FAIXA_T, function (m, a, b) { if (!(labNum(a, sig) < labNum(b, sig))) return m; add(labNum(a, sig), labNum(b, sig)); return blank(m); });
-    var N = '\\s*(?:a\\s+|que\\s+|de\\s+)?(\\d+(?:[.,]\\d+)*)', m1;
+    var N = '=?(?:\\s+ou\\s+igual)?\\s*(?:a\\s+|que\\s+|do\\s+que\\s+|de\\s+)?(\\d+(?:[.,]\\d+)*)', m1;
     var reH = new RegExp('(?:\\bate|inferior|menor|abaixo|<|≤)' + N, 'g'), reL = new RegExp('(?:superior|maior|>|≥)' + N, 'g');
     while ((m1 = reH.exec(t))) add(-Infinity, labNum(m1[1], sig));
     while ((m1 = reL.exec(t))) add(labNum(m1[1], sig), Infinity);
@@ -872,11 +910,12 @@
     var cortada = false;   // a linha anterior terminou no meio de uma faixa ("3,5 a")
     var citados = {};      // Na/K citados no laudo
     var rejeitados = [];
+    var RE_SO_NUM = new RegExp('^\\s*' + RN + RU + '\\s*[*]?\\s*$', 'i');
 
     // devolve null quando o número não pode ser daquele exame
     function put(sig, v, ln, soft, ts) {
       if (implausivel(sig, v)) { rejeitados.push(sig + ' ' + v + ' (linha ' + ln + ')'); return null; }
-      (found[sig] = found[sig] || []).push({ v: v, line: ln, soft: !!soft, ts: ts || coleta, u: '', refs: [] });
+      (found[sig] = found[sig] || []).push({ v: v, line: ln, soft: !!soft, ts: ts || coleta, duv: duvida, u: '', refs: [] });
       return found[sig][found[sig].length - 1];
     }
     // completa um resultado com a unidade e a referência que estão no mesmo trecho
@@ -888,10 +927,11 @@
       e.refs = lerRefs(seg.slice(0, i) + blank(e.v) + seg.slice(i + e.v.length), sig);
     }
     // referência em linhas próprias, antes ou depois do resultado
-    var ultimo = null, refsAntes = [];
+    var ultimo = null, refsAntes = [], refLida = false;
     function guardarRefs(l) {
       if (!pending && !(ultimo && !ultimo.naLinha)) return;
       var sg = pending || ultimo.s;
+      if (pending && /\d/.test(l) && !RE_SO_NUM.test(l)) { refLida = true; if (!/urin/.test(l)) citados[pending] = 1; }
       var rs = lerRefs(l, sg);
       if (pending) refsAntes = refsAntes.concat(rs); else ultimo.e.refs = ultimo.e.refs.concat(rs);
     }
@@ -944,7 +984,7 @@
       if (/\bresultado\b|\batual\b/.test(low) && !/\d/.test(low)) {
         var cab = celulas(low);
         var ic = cab.findIndex(function (c) { return /^(?:resultado|resultado atual|atual)\s*:?$/.test(c.trim()); });
-        if (ic > 0) { tab = { n: cab.length, i: ic }; serie = null; }
+        if (ic > 0) { tab = { n: cab.length, i: ic, ref: cab.findIndex(function (c) { return /refer|\bv\.?r\b|normal|normais|faixa/.test(c); }) }; serie = null; }
       }
       // nomes de exames numa linha, valores na linha seguinte, na mesma ordem
       if (titulos) {
@@ -994,6 +1034,13 @@
         // "Resultado" pode vir seguido do nome noutra coluna: deixa seguir
         if (!/[a-z]{3}/.test(rm[2].replace(/mg\/dl|g\/dl|meq\/l|mmol\/l|u\/l|ui\/l|ng\/ml|pg\/ml|mm³|mm3|fl|pg|seg(?:undos)?|mil|milhoes/g, ''))) continue;
       }
+      // "< 5,0" ou "3,5  5,0" numa linha e um número sozinho na seguinte: a primeira é a referência
+      if (pending && RE_SO_NUM.test(lines[li + 1] || '')) {
+        var dois = /^\s*(\d+(?:[.,]\d+)*)\s+(\d+(?:[.,]\d+)*)\s*$/.exec(low);
+        if (/^\s*[<>≤≥]=?\s?\d/.test(low) || (dois && !(DIFF[pending] && labNum(dois[2], pending) > 100) && labNum(dois[1], pending) < labNum(dois[2], pending))) { guardarRefs(dois ? dois[1] + ' a ' + dois[2] : low); continue; }
+      }
+      // depois de lida a faixa, um número sozinho é o resultado
+      if (pending && inRef && refLida && RE_SO_NUM.test(low)) inRef = false;
       if (pending && !inRef && /^\s*[<>≤≥]?\s?\d/.test(low) && !/^\s*\d+(?:[.,]\d+)?\s*(?:a|-|ate)\s*\d/.test(low)) {
         var lv = pickValue(low, pending);
         if (lv) { var le = put(pending, lv, li + 1, ctx === 'gaso' && GASO_SOFT[pending]); if (le) fecharPendente(le, low, line); continue; }
@@ -1059,8 +1106,12 @@
           }
         }
         var col = hits.length === 1 && tab ? celulas(low) : null;
+        var naColuna = true;
         if (col && col.length === tab.n) seg = col[tab.i];
-        var v = pickValue(seg, h.s);
+        // mínimo e máximo em colunas separadas sob um único título "Referência"
+        else if (col && col.length === tab.n + 1 && tab.ref > 0) seg = col[tab.ref < tab.i ? tab.i + 1 : tab.i];
+        else naColuna = false;
+        var v = pickValue(seg, h.s, naColuna);
         var ent = v && put(h.s, v, li + 1, macio);
         if (ent) {
           anyVal = true;
@@ -1071,7 +1122,7 @@
       if (!anyVal && hits.length >= 2 && !/\d/.test(low.replace(/a1c|b12|t4|co2|o2|hco3/g, ''))) titulos = hits.map(function (h) { return h.s; });
       if (!anyVal && hits.length === 1 && !/\d/.test(maskRanges(cleanSeg(low), hits[0].s).replace(/a1c|b12|t4|co2|o2|hco3|19-9/g, ''))) {
         // título de exame isolado: aguarda "Resultado" nas próximas linhas
-        pending = hits[0].s; pendingTTL = 10; inRef = false; refsAntes = lerRefs(low.slice(hits[0].b), pending);
+        pending = hits[0].s; pendingTTL = 10; inRef = false; refLida = false; refsAntes = lerRefs(low.slice(hits[0].b), pending);
         if (/^bilirrubinas?\s*(?:total\s+e\s+fracoes|totais\s+e\s+fracoes|e\s+fracoes)?\s*:?$/.test(trim)) { ctx = 'bili'; ctxTTL = 8; pending = null; }
         if (pending === 'TAP') { ctx = 'tap'; ctxTTL = 8; }
         if (pending === 'TTPA') { ctx = 'ttpa'; ctxTTL = 8; }
@@ -1100,6 +1151,7 @@
       text: items.map(function (x) { return x.s + ' ' + x.v; }).join(' | '),
       items: items,
       duplicates: dup,
+      doubts: ORDER.filter(function (s) { return chosen[s] && chosen[s].duv; }).map(function (s) { return s + ' ' + chosen[s].v + ': ' + chosen[s].duv; }),
       missing: Object.keys(citados).filter(function (s) { return !chosen[s]; }),
       rejected: rejeitados,
       unknown: unknown.filter(function (v, i, a) { return a.indexOf(v) === i; })

@@ -313,6 +313,35 @@ eq('só a referência: nada inventado, com aviso', semK.text + '|' + semK.missin
 eq('número impossível é recusado', MI.parseLabs('Potássio: 128').rejected.length + MI.parseLabs('Potássio: 128').text, '1');
 eq('resultado de outro exame não vira K', K('POTÁSSIO\nEM ANDAMENTO\nOSMOLARIDADE\nResultado: 5,0'), '');
 
+// ---- o valor de referência nunca vira resultado (qualquer exame, formato e disposição)
+eq('o 3 de "/mm3" não é resultado', K('Leucócitos   4.000 a 11.000 /mm3   15.300 /mm3'), 'LEU 15.300');
+eq('só a referência em /mm3', K('Leucócitos: 4.000 a 11.000 /mm3'), '');
+eq('unidade nos dois limites', K('Ferritina   30 ng/mL a 400 ng/mL   900 ng/mL'), 'FERRITINA 900');
+eq('"<" antes do resultado', K('PCR\t< 5,0 mg/L\t48,2 mg/L'), 'PCR 48,2');
+eq('"<" na linha anterior ao resultado', K('PROTEÍNA C REATIVA\n< 5,0 mg/L\n48,2 mg/L'), 'PCR 48,2');
+eq('"<" como resultado continua valendo', K('Lipase < 10 U/L   13 a 60\nPCR\nResultado: < 0,5 mg/dL\nValor de referência: até 1,0'), 'LIP < 10 | PCR < 0,5');
+eq('percentual da referência não substitui o resultado', K('Segmentados   82   < 70 %'), 'SEG 82');
+eq('referência única com "%" e absoluto', K('Segmentados  5,6 mil/mm³  70 %'), 'SEG 70');
+eq('mínimo e máximo em colunas separadas', K('Exame\tReferência\tResultado\nPotássio\t3,5\t5,0\t3,1'), 'K 3,1');
+eq('referência entre parênteses longa', K('Hemoglobina (Homens: 13,0 a 17,0 g/dL; Mulheres: 12,0 a 16,0 g/dL): 9,1 g/dL'), 'HB 9,1');
+eq('rótulo e faixa antes do resultado', K('Creatinina  VR: 0,70 a 1,30  2,4 mg/dL'), 'CR 2,4');
+const avisa = t => { const r = MI.parseLabs(t); return r.doubts.length + r.missing.length + r.rejected.length > 0; };
+eq('linha ambígua gera aviso', avisa('Magnésio   1,6   2,6   1,2 mg/dL') + ' ' + avisa('Ferritina   < 400 ng/mL'), 'true true');
+eq('laudos comuns não geram dúvida', [laudo1, laudo2, laudo3].map(x => MI.parseLabs(x).doubts.length).join(), '0,0,0');
+{
+  const exs = [['Potássio', 'K', '3,1', '3,5', '5,0', 'mEq/L'], ['Creatinina', 'CR', '2,4', '0,70', '1,30', 'mg/dL'], ['Plaquetas', 'PLAQ', '98.000', '150.000', '450.000', '/mm3'],
+    ['Hemácias', 'ERIT', '2,89', '4,50', '5,90', 'milhões/mm³'], ['Segmentados', 'SEG', '82', '45', '70', '%'], ['Troponina I', 'TROP', '55,2', '3', '14', 'ng/L'], ['TSH', 'TSH', '7,9', '0,4', '4,3', 'µUI/mL']];
+  const refs = [(l, h, u) => `${l} a ${h} ${u}`, (l, h, u) => `${l} ${u} a ${h} ${u}`, (l, h, u) => `${l} ${u} - ${h} ${u}`, (l, h) => `${l}-${h}`, (l, h) => `${l} – ${h}`, (l, h) => `(${l} ~ ${h})`, (l, h) => `${l} / ${h}`,
+    (l, h, u) => `entre ${l} e ${h} ${u}`, (l, h, u) => `Até ${h} ${u}`, (l, h, u) => `< ${h} ${u}`, (l, h, u) => `<= ${h} ${u}`, (l, h, u) => `Inferior ou igual a ${h} ${u}`, (l, h, u) => `Menor do que ${h} ${u}`,
+    (l, h, u) => `Abaixo de ${h} ${u}`, (l, h, u) => `Acima de ${l} ${u}`, (l, h) => `Mín: ${l} Máx: ${h}`, (l, h) => `VR: ${l} a ${h}`];
+  const disp = [(n, v, u, r) => `${n}   ${v} ${u}   ${r}`, (n, v, u, r) => `${n}: ${v} ${u} ${r}`, (n, v, u, r) => `${n}\t${v}\t${r}\t${u}`, (n, v, u, r) => `${n}   ${v} *   ${r}`, (n, v, u, r) => `${n}   ${r}   ${v} ${u}`,
+    (n, v, u, r) => `${n}\t${r}\t${v}\t${u}`, (n, v, u, r) => `${n}\n${v}\n${u}\n${r}`, (n, v, u, r) => `${n}\n${r}\n${v} ${u}`, (n, v, u, r) => `${n}\nValor de referência:\n${r}\n${v} ${u}`,
+    (n, v, u, r) => `${n}\nValor de referência: ${r}\nResultado: ${v} ${u}`, (n, v, u, r) => `${n} Valor de referência: ${r} Resultado: ${v} ${u}`];
+  const ruins = []; let n = 0;
+  exs.forEach(e => refs.forEach(r => disp.forEach(d => { n++; const t = d(e[0], e[2], e[5], r(e[3], e[4], e[5])), o = K(t); if (o !== e[1] + ' ' + e[2]) ruins.push(JSON.stringify(t) + ' → ' + o); })));
+  eq(n + ' combinações de exame, referência e disposição', ruins.slice(0, 5).join('\n'), '');
+}
+
 // ---- fora da referência
 const st = t => MI.parseLabs(t).items.map(i => [i.s, i.v, i.u, i.st].join(' ').trim()).join(' | ');
 eq('alto, baixo e normal', st('Potássio 5,8 mEq/L 3,5 a 5,1\nSódio 131 mEq/L 136 a 145\nMagnésio 2,1 mg/dL 1,6 a 2,6'), 'NA 131 mEq/L baixo | K 5,8 mEq/L alto | MG 2,1 mg/dL normal');
