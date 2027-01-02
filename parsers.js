@@ -467,6 +467,16 @@
           hdr = null; cur = null; li++; continue;
         }
       }
+      // só horários no cabeçalho, com a data escrita antes: "22/11/2024" / "06:00  14:00  22:00"
+      if (ctxDate && useful.length >= 2 && !/\d/.test(rest) && useful.every(function (d) { return d.kind === 'time'; })) {
+        var hs = useful.map(function (d) { return d.h * 60 + d.mi; });
+        var desce = hs.filter(function (x, i) { return i && x < hs[i - 1]; }).length;
+        if (desce <= 1) { // no máximo uma virada de meia-noite
+          var virou = 0;
+          trans = useful.map(function (d, i) { if (i && hs[i] < hs[i - 1]) virou = 1; var t = mkTs(ctxDate.d, ctxDate.m, ctxDate.y, d.h, d.mi); t.setDate(t.getDate() + virou); return t; });
+          hdr = null; cur = null; continue;
+        }
+      }
       if (trans) {
         var lab = new RegExp('^\\s*(?:' + VLAB.map(function (v) { return '(' + v[1] + ')'; }).join('|') + ')', 'i').exec(line.toLowerCase());
         if (lab) {

@@ -70,6 +70,16 @@ footer p{margin:4px 0}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}output .alt{animation:none}}
+.solta{border-color:var(--brand2);box-shadow:0 0 0 4px color-mix(in srgb,var(--brand2) 30%,transparent)}
+.lido{background:var(--warn);color:var(--warnink);border-radius:10px;padding:10px 14px;font-size:14.5px}
+.lido p{margin:0}.lido p+p{margin-top:4px}
+.lido .min{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.lido .min:empty{display:none}
+.lido a{display:block;border-radius:8px;overflow:hidden;border:1.5px solid var(--line);background:var(--card)}
+.lido a:focus-visible{outline:3px solid var(--brand2);outline-offset:2px}
+.lido img{display:block;height:96px;max-width:220px;object-fit:cover;object-position:top left}
+.carga{font-size:14.5px;color:var(--brand2);font-weight:500}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -88,10 +98,14 @@ footer p{margin:4px 0}
 <main>
   <section id="mod-ssvv" aria-labelledby="t1">
     <h2 id="t1">Resumo dos sinais vitais</h2>
-    <p class="hint">Cole os registros de sinais vitais do prontuário: tabelas, listas ou só os números. Sem rótulo, 120x80 é PA, decimal é temperatura, inteiro de 5 a 30 é FR e de 40 a 130 é FC.</p>
+    <p class="hint">Cole o texto ou o print da tela (Ctrl+V), arraste o arquivo ou use Anexar. Valem tabelas, listas ou só os números. Sem rótulo, 120x80 é PA, decimal é temperatura, inteiro de 5 a 30 é FR e de 40 a 130 é FC.</p>
     <textarea id="in-ssvv" spellcheck="false" placeholder="Ex.: 22/11/2024 08:00  PA 120x80  FC 78  FR 18  Tax 36,5  SpO2 97%  HGT 110"></textarea>
+    <input type="file" id="fl-ssvv" accept="image/*,application/pdf,.pdf" multiple hidden aria-label="Anexar print ou PDF de sinais vitais">
+    <div class="carga" id="cg-ssvv" role="status" hidden></div>
+    <div class="lido" id="ld-ssvv" hidden></div>
     <div class="row">
       <button class="pri" id="go-ssvv" type="button">GERAR RESUMO</button>
+      <button id="an-ssvv" type="button">ANEXAR PRINT OU PDF</button>
       <button id="clr-ssvv" type="button">LIMPAR</button>
       <span class="sp"></span>
       <button class="link" id="ex-ssvv" type="button">Carregar exemplo fictício</button>
@@ -115,10 +129,14 @@ footer p{margin:4px 0}
 
   <section id="mod-lab" aria-labelledby="t2">
     <h2 id="t2">Resumo dos laboratoriais</h2>
-    <p class="hint">Cole o laudo completo, com várias páginas se precisar. O que estiver fora da referência do próprio laudo pisca em vermelho, com a unidade. A cópia sai sem unidades.</p>
+    <p class="hint">Cole o texto do laudo ou o print (Ctrl+V), arraste o PDF ou use Anexar. Pode ter várias páginas. O que estiver fora da referência do próprio laudo pisca em vermelho, com a unidade. A cópia sai sem unidades.</p>
     <textarea id="in-lab" spellcheck="false" placeholder="Ex.: Hemoglobina ....: 9,1 g/dL   13,0 a 17,0"></textarea>
+    <input type="file" id="fl-lab" accept="image/*,application/pdf,.pdf" multiple hidden aria-label="Anexar print ou PDF de laboratoriais">
+    <div class="carga" id="cg-lab" role="status" hidden></div>
+    <div class="lido" id="ld-lab" hidden></div>
     <div class="row">
       <button class="pri" id="go-lab" type="button">GERAR RESUMO</button>
+      <button id="an-lab" type="button">ANEXAR PRINT OU PDF</button>
       <button id="clr-lab" type="button">LIMPAR</button>
       <span class="sp"></span>
       <button class="link" id="ex-lab" type="button">Carregar exemplo fictício</button>
@@ -137,12 +155,13 @@ footer p{margin:4px 0}
 </main>
 
 <footer>
-  <p>Versão 1.2 de teste, para uso com dados fictícios. Não substitui a conferência do profissional.</p>
+  <p>Versão 1.3 de teste, para uso com dados fictícios. Não substitui a conferência do profissional.</p>
   <p>Para uso hospitalar com dados reais: implantar autenticação, controle de acesso e adequação à LGPD.</p>
 </footer>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="parsers.js?v=1.2"></script>
+<script src="parsers.js?v=1.3"></script>
+<script src="leitor.js?v=1.3"></script>
 <script>
 {
   const $ = id => document.getElementById(id);
@@ -226,6 +245,69 @@ Valor de referência: inferior a 0,5 mg/dL
     else toast('Texto selecionado: use Ctrl+C ou o menu Copiar.');
   }
 
+  // ---------------- prints e PDF
+  const anexos = { ssvv: [], lab: [] };
+  const vez = { ssvv: 0, lab: 0 };  // LIMPAR cancela leituras em andamento
+  let fila = Promise.resolve();
+  function limparAnexos(m) {
+    vez[m]++;
+    anexos[m].forEach(a => a.url && URL.revokeObjectURL(a.url));
+    anexos[m] = [];
+    $('ld-' + m).hidden = $('cg-' + m).hidden = true;
+    $('ld-' + m).innerHTML = '';
+  }
+  function mostrarAnexos(m) {
+    const l = anexos[m], img = l.some(a => a.ocr), duv = l.flatMap(a => a.duvidas);
+    $('ld-' + m).innerHTML = `<p>${esc(l.length === 1 ? 'Lido de ' + l[0].nome : l.length + ' arquivos lidos, somados no campo acima')}. ${img ? '<strong>A leitura de imagem pode trocar números. Compare com o original.</strong>' : 'Confira com o laudo original.'}</p>`
+      + (duv.length ? `<p>Leitura incerta: ${esc([...new Set(duv)].slice(0, 20).join('; '))}</p>` : '')
+      + `<div class="min">${l.filter(a => a.url).map((a, i) => `<a href="${a.url}" target="_blank" rel="noopener" title="Abrir o print em tamanho real"><img src="${a.url}" alt="Print ${i + 1}"></a>`).join('')}</div>`;
+    $('ld-' + m).hidden = false;
+  }
+  function anexar(m, arquivos) {
+    const fs = [...arquivos].filter(Leitor.aceita);
+    if (!fs.length) { toast('Use imagem ou PDF.'); return; }
+    const v = vez[m], cg = $('cg-' + m);
+    cg.hidden = false; cg.textContent = 'Preparando a leitura…';
+    fs.forEach(f => { fila = fila.then(async () => {
+      if (v !== vez[m]) return;
+      const nome = Leitor.ehImagem(f) ? 'print' : (f.name || 'PDF');
+      try {
+        cg.hidden = false; cg.textContent = 'Lendo ' + nome + '… (a primeira imagem demora mais)';
+        const r = await Leitor.ler(f, t => { if (v === vez[m]) cg.textContent = 'Lendo ' + nome + ': ' + t; });
+        if (v !== vez[m]) return;
+        cg.hidden = true;
+        if (!r.texto.trim()) { toast('Nenhum texto encontrado em ' + nome + '.'); return; }
+        const c = $('in-' + m);
+        c.value = (c.value.trim() ? c.value.replace(/\s+$/, '') + '\n\n' : '') + r.texto;
+        anexos[m].push({ nome, ocr: r.ocr, duvidas: r.duvidas, url: Leitor.ehImagem(f) ? URL.createObjectURL(f) : '' });
+        mostrarAnexos(m);
+        m === 'ssvv' ? runSSVV(false) : runLab();
+      } catch (e) {
+        if (v !== vez[m]) return;
+        cg.hidden = false;
+        cg.textContent = 'Não deu para ler ' + nome + ': ' + (location.protocol === 'file:' ? 'abra pelo endereço do site, não pelo arquivo salvo' : (e && e.message) || 'erro inesperado') + '.';
+      }
+    }); });
+  }
+  ['ssvv', 'lab'].forEach(m => {
+    const sec = $('mod-' + m), inp = $('fl-' + m);
+    $('an-' + m).addEventListener('click', () => inp.click());
+    inp.addEventListener('change', () => { if (inp.files.length) anexar(m, inp.files); inp.value = ''; });
+    const temArq = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+    sec.addEventListener('dragover', e => { if (temArq(e)) { e.preventDefault(); sec.classList.add('solta'); } });
+    sec.addEventListener('dragleave', e => { if (!sec.contains(e.relatedTarget)) sec.classList.remove('solta'); });
+    sec.addEventListener('drop', e => { sec.classList.remove('solta'); if (temArq(e)) { e.preventDefault(); e.stopPropagation(); anexar(m, e.dataTransfer.files); } });
+  });
+  // arquivo solto fora dos módulos não deve tirar a pessoa da página
+  ['dragover', 'drop'].forEach(t => addEventListener(t, e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); }));
+  document.addEventListener('paste', e => {
+    const cd = e.clipboardData; if (!cd || !cd.files.length || cd.getData('text/plain').trim()) return; // Excel e Word colam texto e imagem: vale o texto
+    e.preventDefault();
+    const sec = e.target.closest && e.target.closest('section');
+    if (sec) anexar(sec.id === 'mod-lab' ? 'lab' : 'ssvv', cd.files);
+    else toast('Clique no campo de sinais vitais ou de laboratoriais e cole de novo.');
+  });
+
   // ---------------- sinais vitais
   const P = ['PAS','PAD','FC','FR','TAX','SPO2','HGT'];
   let lastPeriod = null;
@@ -251,6 +333,7 @@ Valor de referência: inferior a 0,5 mg/dL
     $('det-ssvv').hidden = !r.records.length && !r.warnings.length;
   }
   function clearSSVV() {
+    limparAnexos('ssvv');
     $('in-ssvv').value = '';
     setOut($('out-ssvv'), '', 'O resumo aparece aqui. Período de apuração: 06:00 de um dia até 05:59 do dia seguinte.');
     ['per-lbl','stat-ssvv'].forEach(i => $(i).textContent = '');
@@ -279,6 +362,7 @@ Valor de referência: inferior a 0,5 mg/dL
     $('det-lab').hidden = !r.items.length && !w.length;
   }
   function clearLab() {
+    limparAnexos('lab');
     $('in-lab').value = '';
     setOut($('out-lab'), '', 'O resumo aparece aqui, com as siglas na ordem: hemograma, função renal, eletrólitos, exames abdominais e demais exames.');
     $('cnt-lab').textContent = '';
@@ -289,12 +373,12 @@ Valor de referência: inferior a 0,5 mg/dL
   $('per-ssvv').addEventListener('change', () => runSSVV(true));
   $('clr-ssvv').addEventListener('click', () => { clearSSVV(); $('in-ssvv').focus(); });
   $('cp-ssvv').addEventListener('click', e => copy($('out-ssvv'), e.currentTarget));
-  $('ex-ssvv').addEventListener('click', () => { $('in-ssvv').value = EX_SSVV; runSSVV(false); });
+  $('ex-ssvv').addEventListener('click', () => { limparAnexos('ssvv'); $('in-ssvv').value = EX_SSVV; runSSVV(false); });
 
   $('go-lab').addEventListener('click', runLab);
   $('clr-lab').addEventListener('click', () => { clearLab(); $('in-lab').focus(); });
   $('cp-lab').addEventListener('click', e => copy($('out-lab'), e.currentTarget));
-  $('ex-lab').addEventListener('click', () => { $('in-lab').value = EX_LAB; runLab(); });
+  $('ex-lab').addEventListener('click', () => { limparAnexos('lab'); $('in-lab').value = EX_LAB; runLab(); });
 
   // Ctrl/Cmd+Enter gera o resumo do campo em foco
   $('in-ssvv').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); runSSVV(false); } });

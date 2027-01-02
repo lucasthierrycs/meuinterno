@@ -368,5 +368,15 @@ const duv = V(d + '120x80 18 36,5 97');
 eq('97 sem FC: não adivinha, avisa', duv.text + ' ' + duv.warnings.some(w => /segurança 97/.test(w)), 'SSVV: PAS 120 | PAD 80 | FR 18 | TAX 36,5 true');
 eq('FC acima de 130 sem rótulo: não troca pela SpO2', V(d + '120x80 145 22 37,0 97').text, 'SSVV: PAS 120 | PAD 80 | FR 22 | TAX 37,0');
 
+// ---- prints e PDF: montagem do texto a partir das posições (o OCR em si é conferido no navegador)
+console.log('\nPRINTS E PDF');
+const LT = require('./leitor.js');
+const pal = linhas => linhas.flatMap((l, i) => l.map(([x, t]) => ({ t, x0: x, x1: x + t.length * 6, y0: i * 20, y1: i * 20 + 10 })));
+const g1 = LT._montarTexto(pal([[[0, 'Data/Hora'], [120, 'PA'], [200, 'FC'], [250, 'Tax'], [300, 'HGT']], [[0, '22/11/2024'], [63, '08:00'], [120, '120x80'], [250, '36,5']], [[0, '22/11/2024'], [63, '12:00'], [300, '180']]]));
+eq('célula vazia não empurra os valores de coluna', V(g1).text, 'SSVV: PAS 120 | PAD 80 | TAX 36,5 | HGT 180');
+const g2 = LT._montarTexto(pal([[[0, '22/11/2024']], [[0, 'Sinal'], [100, '08:00'], [160, '12:00'], [220, '02:00']], [[0, 'FC'], [100, '80'], [220, '95']], [[0, 'HGT'], [160, '180']]]));
+eq('horários no alto, com célula vazia e virada do dia', V(g2).text + ' ' + V(g2).records.map(r => r.ts.getDate()).join(), 'SSVV: FC 80-95 | HGT 180 22,22,23');
+eq('trocas típicas do OCR', ['118Xx72', '37/,1', 'Sspo2', 'SpO2:', '1O2', 'pC02', 'HC03'].map(LT._corrigirOCR).join(' '), '118x72 37,1 SpO2 SpO2: 102 pCO2 HCO3');
+
 console.log('\n' + ok + ' ok, ' + fail + ' falha(s)');
 process.exit(fail ? 1 : 0);
