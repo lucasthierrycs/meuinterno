@@ -137,12 +137,12 @@ footer p{margin:4px 0}
 </main>
 
 <footer>
-  <p>Versão 1.1 de teste, para uso com dados fictícios. Não substitui a conferência do profissional.</p>
+  <p>Versão 1.2 de teste, para uso com dados fictícios. Não substitui a conferência do profissional.</p>
   <p>Para uso hospitalar com dados reais: implantar autenticação, controle de acesso e adequação à LGPD.</p>
 </footer>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="parsers.js?v=1.1"></script>
+<script src="parsers.js?v=1.2"></script>
 <script>
 {
   const $ = id => document.getElementById(id);
@@ -266,8 +266,9 @@ Valor de referência: inferior a 0,5 mg/dL
     const alt = i => i.st === 'alto' || i.st === 'baixo';
     if (r.text) $('out-lab').innerHTML = r.items.map(i => `<span class="nb">${esc(i.s)} ${alt(i) ? `<span class="alt" data-u="${esc(i.u)}" title="${esc(i.st)}, referência ${esc(i.ref)}">${esc(i.v)}</span>` : esc(i.v)}</span>`).join(' | ');
     const nAlt = r.items.filter(alt).length, semRef = r.items.filter(i => !i.st);
-    $('cnt-lab').textContent = r.items.length ? r.items.length + ' exame(s), ' + nAlt + ' fora da referência' + (semRef.length ? ', ' + semRef.length + ' sem referência no laudo' : '') : '';
+    $('cnt-lab').textContent = r.items.length ? r.items.length + ' exame(s), ' + nAlt + ' fora da referência' + (semRef.length ? ', ' + semRef.length + ' sem referência no laudo' : '') + (r.doubts.length ? '. CONFIRA: ' + r.doubts.map(x => x.split(':')[0]).join(', ') : '') : '';
     const w = r.missing.map(s => s + ': citado no laudo, mas sem resultado identificado. Confira.')
+      .concat(r.doubts.map(x => 'Confira no laudo: ' + x))
       .concat(r.rejected.map(x => 'Valor impossível, não usado: ' + x))
       .concat(semRef.length ? ['Sem referência identificada no laudo (não avaliados): ' + semRef.map(i => i.s).join(', ')] : [])
       .concat(r.items.filter(i => i.st === 'depende').map(i => i.s + ' ' + i.v + ': depende da referência aplicável (' + i.ref + ')'))
